@@ -282,6 +282,9 @@
     margin-left: 2px;
     flex-shrink: 0;
   }
+  /* Cursor rendered inline inside the input mirror sits at the caret position,
+     so it must not carry the trailing-cursor left margin. */
+  .input-mirror .cursor { margin-left: 0; }
   @keyframes blink { 50% { opacity: 0; } }
 
   /* Slash menu — inline like terminal output, no scroll, no card */
@@ -335,7 +338,6 @@
     <div class="input-row pl">
       <span class="user">eliza@resume</span>:<span class="path">~</span><span class="prompt-sym">$</span>
       <span class="input-mirror" id="mirror"></span>
-      <span class="cursor"></span>
       <input id="cmdline" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="command input" />
     </div>
     <div class="slash-menu" id="slash-menu"></div>
@@ -889,7 +891,12 @@ function runCmd(raw) {
 // ---------- Input ----------
 
 function syncMirror() {
-  $mirror.textContent = $input.value;
+  const val = $input.value;
+  // selectionStart can be null in some states; fall back to end of text.
+  const pos = $input.selectionStart == null ? val.length : $input.selectionStart;
+  const before = val.slice(0, pos);
+  const after = val.slice(pos);
+  $mirror.innerHTML = escapeHtml(before) + '<span class="cursor"></span>' + escapeHtml(after);
 }
 
 function isMenuOpen() {
@@ -957,6 +964,12 @@ $input.addEventListener('input', () => {
   acIdx = 0;
   renderSlashMenu();
 });
+
+// Re-sync the visible caret whenever the native caret moves without changing
+// the value: ←/→, Home/End (keyup), or a mouse click to reposition.
+$input.addEventListener('keyup', syncMirror);
+$input.addEventListener('click', syncMirror);
+$input.addEventListener('focus', syncMirror);
 
 $input.addEventListener('keydown', (e) => {
   const menuOpen = isMenuOpen();
@@ -1054,6 +1067,7 @@ async function bootAutoType(cmd, runner) {
   await bootAutoType('/banner', showBanner);
   await bootAutoType('/help', showHelp);
   document.body.classList.add('booted');
+  syncMirror();
   $input.focus();
 })();
 </script>
